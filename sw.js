@@ -1,6 +1,6 @@
 "use strict";
 
-const CACHE_NAME = "timesheet-pie-preview-v1";
+const CACHE_NAME = "pie-preview-v1";
 
 const APP_FILES = [
     "./",
@@ -27,7 +27,7 @@ self.addEventListener("activate", event => {
             .then(keys => Promise.all(
                 keys
                     .filter(key =>
-                        key.startsWith("timesheet-pie-preview-") &&
+                        key.startsWith("pie-preview-") &&
                         key !== CACHE_NAME
                     )
                     .map(key => caches.delete(key))
