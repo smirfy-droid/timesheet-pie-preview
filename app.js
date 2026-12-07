@@ -177,7 +177,7 @@ document.addEventListener("DOMContentLoaded", buildShiftForm);
 // Shift storage
 // ========================================
 
-const STORAGE_KEY = "timesheetPie.shifts";
+const STORAGE_KEY = "timesheetPiePreview.shifts";
 let editingDate = null;
 
 function loadShifts() {
@@ -870,7 +870,7 @@ function renderReports() {
 // Reporting completion tracking
 // ========================================
 
-const COMPLETION_KEY = "timesheetPie.completions";
+const COMPLETION_KEY = "timesheetPiePreview.completions";
 
 function loadCompletions() {
     return JSON.parse(
@@ -1009,7 +1009,7 @@ function renderCompletion(period) {
 // Backup, restore and settings
 // ========================================
 
-const BACKUP_DATE_KEY = "timesheetPie.lastBackup";
+const BACKUP_DATE_KEY = "timesheetPiePreview.lastBackup";
 
 function exportBackup() {
     const backup = {
@@ -1346,7 +1346,7 @@ function renderSettings() {
         </article>
 
         <p class="app-version">
-            🥧 Timesheet Pie · Version 1.0.2
+            🥧 Timesheet Pie · Version 1.1.0 RC1 (Preview)
         </p>
     `;
 

@@ -1,14 +1,14 @@
 {
     "id": "./",
-    "name": "Timesheet Pie",
-    "short_name": "Timesheet Pie",
+    "name": "Timesheet Pie Preview",
+    "short_name": "Pie Preview",
     "description": "Work hours and reporting tracker",
     "start_url": "./index.html",
     "scope": "./",
     "display": "standalone",
     "orientation": "portrait",
-    "background_color": "#172554",
-    "theme_color": "#172554",
+    "background_color": "#9a3412",
+    "theme_color": "#9a3412",
     "lang": "en-AU",
     "icons": [
         {

@@ -1,7 +1,7 @@
 <svg xmlns="http://www.w3.org/2000/svg"
      viewBox="0 0 512 512">
 
-    <rect width="512" height="512" fill="#172554"/>
+    <rect width="512" height="512" fill="#9a3412"/>
 
     <ellipse cx="256" cy="290" rx="190" ry="145"
              fill="#92400e"/>
@@ -39,7 +39,7 @@
             fill="#ffedd5"
             stroke="#92400e" stroke-width="9"/>
 
-    <g stroke="#172554" stroke-width="8"
+    <g stroke="#9a3412" stroke-width="8"
        stroke-linecap="round">
 
         <path id="tick" d="M256 145 V158"/>
@@ -59,12 +59,12 @@
 
     <path d="M256 174 L256 246 L316 278"
           fill="none"
-          stroke="#172554"
+          stroke="#9a3412"
           stroke-width="17"
           stroke-linecap="round"
           stroke-linejoin="round"/>
 
     <circle cx="256" cy="246" r="13"
-            fill="#172554"/>
+            fill="#9a3412"/>
 
 </svg>
