@@ -1,6 +1,6 @@
 "use strict";
 
-const CACHE_NAME = "pie-preview-v1";
+const CACHE_NAME = "pie-preview-v1.2.0-rc1";
 
 const APP_FILES = [
     "./",
@@ -16,7 +16,13 @@ const APP_FILES = [
 self.addEventListener("install", event => {
     event.waitUntil(
         caches.open(CACHE_NAME)
-            .then(cache => cache.addAll(APP_FILES))
+            .then(cache => cache.addAll(
+                APP_FILES.map(file =>
+                    new Request(file, {
+                        cache: "reload"
+                    })
+                )
+            ))
             .then(() => self.skipWaiting())
     );
 });

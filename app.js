@@ -69,6 +69,62 @@ document.addEventListener("DOMContentLoaded", initialiseApp);
 // Shift entry form
 // ========================================
 
+// ========================================
+// Centralised shift status definitions
+// ========================================
+
+const SHIFT_STATUSES = Object.freeze({
+    rostered: Object.freeze({
+        label: "Rostered",
+        paidLeave: false
+    }),
+    worked: Object.freeze({
+        label: "Worked",
+        paidLeave: false
+    }),
+    absent: Object.freeze({
+        label: "Absent (unpaid)",
+        paidLeave: false
+    }),
+    public_holiday: Object.freeze({
+        label: "Public holiday (paid leave)",
+        paidLeave: true
+    }),
+    annual_leave: Object.freeze({
+        label: "Annual leave (paid)",
+        paidLeave: true
+    }),
+    personal_leave: Object.freeze({
+        label: "Personal leave (paid)",
+        paidLeave: true
+    })
+});
+
+function isValidShiftStatus(status) {
+    return Object.prototype.hasOwnProperty.call(
+        SHIFT_STATUSES, status
+    );
+}
+
+function isPaidLeave(status) {
+    return isValidShiftStatus(status) &&
+        SHIFT_STATUSES[status].paidLeave;
+}
+
+function shiftStatusLabel(status) {
+    return isValidShiftStatus(status)
+        ? SHIFT_STATUSES[status].label
+        : "Unknown status";
+}
+
+function isPublicHoliday(shift) {
+    return Boolean(
+        shift &&
+        (shift.status === "public_holiday" ||
+         shift.publicHoliday === true)
+    );
+}
+
 function timeToMinutes(time) {
     const [hours, minutes] = time.split(":").map(Number);
     return hours * 60 + minutes;
@@ -112,12 +168,22 @@ function buildShiftForm() {
 
             <label for="shift-status">Shift status</label>
             <select id="shift-status">
-                <option value="rostered">Rostered</option>
-                <option value="worked">Worked</option>
-                <option value="absent">Absent</option>
+                ${Object.entries(SHIFT_STATUSES)
+                    .map(([value, definition]) => `
+                        <option value="${value}">
+                            ${definition.label}
+                        </option>
+                    `).join("")}
             </select>
 
-            <p>Total paid hours</p>
+            <label class="public-holiday-option">
+                <input type="checkbox" id="shift-public-holiday">
+                <span>Public holiday</span>
+            </label>
+
+            <p id="public-holiday-note"></p>
+
+            <p id="shift-hours-label">Total paid hours</p>
             <div class="hours" id="shift-total">0h 00m</div>
             <p id="shift-decimal"></p>
 
@@ -133,7 +199,30 @@ function buildShiftForm() {
     const meal = document.getElementById("meal-break");
     const status = document.getElementById("shift-status");
 
+    const holiday =
+        document.getElementById("shift-public-holiday");
+
+    function updateHolidayOption() {
+        const automatic =
+            status.value === "public_holiday";
+
+        if (automatic) {
+            holiday.checked = true;
+        }
+
+        holiday.disabled = automatic;
+
+        document.getElementById(
+            "public-holiday-note"
+        ).textContent = automatic
+            ? "Automatically included as a public holiday."
+            : holiday.checked
+                ? "Public holiday shift"
+                : "";
+    }
+
     function calculateShift(autoBreak = false) {
+        updateHolidayOption();
         const duration =
             timeToMinutes(end.value) -
             timeToMinutes(start.value);
@@ -156,6 +245,13 @@ function buildShiftForm() {
         const valid = Number.isFinite(duration) &&
                       duration > 0 && paid >= 0;
 
+        document.getElementById("shift-hours-label").textContent =
+            isPaidLeave(status.value)
+                ? "Paid leave hours"
+                : status.value === "rostered"
+                    ? "Projected paid hours"
+                    : "Total paid hours";
+
         document.getElementById("shift-total").textContent =
             valid ? formatHours(paid) : "Invalid shift";
 
@@ -166,7 +262,14 @@ function buildShiftForm() {
     start.addEventListener("input", () => calculateShift(true));
     end.addEventListener("input", () => calculateShift(true));
     meal.addEventListener("change", () => calculateShift());
-    status.addEventListener("change", () => calculateShift(true));
+    status.addEventListener("change", () => {
+        const wasAbsent = meal.disabled;
+        calculateShift(wasAbsent);
+    });
+
+    holiday.addEventListener(
+        "change", updateHolidayOption
+    );
 
     calculateShift(true);
 }
@@ -233,7 +336,11 @@ function renderShifts() {
 
             <p>${shift.start} – ${shift.end}</p>
             <p>Unpaid break: ${shift.meal} minutes</p>
-            <p>Status: ${shift.status}</p>
+            <p>Status: ${shiftStatusLabel(shift.status)}</p>
+            ${isPublicHoliday(shift) &&
+              shift.status !== "public_holiday"
+                ? '<p class="calendar-status status-public_holiday">Public holiday</p>'
+                : ""}
 
             <div class="hours">
                 ${formatHours(shift.paid)}
@@ -280,6 +387,12 @@ function enableShiftSaving() {
         const status =
             document.getElementById("shift-status").value;
 
+        const publicHoliday =
+            status === "public_holiday" ||
+            document.getElementById(
+                "shift-public-holiday"
+            ).checked;
+
         const duration =
             timeToMinutes(end) - timeToMinutes(start);
 
@@ -288,6 +401,7 @@ function enableShiftSaving() {
             : duration - meal;
 
         if (!date || !start || !end ||
+            !isValidShiftStatus(status) ||
             !Number.isFinite(duration) ||
             duration <= 0 || paid < 0) {
             alert("Please enter a valid shift.");
@@ -313,6 +427,7 @@ function enableShiftSaving() {
             meal,
             status,
             paid,
+            publicHoliday,
             roster: previous ? previous.roster : {
                 start,
                 end,
@@ -387,6 +502,10 @@ function editShift(date) {
     document.getElementById("shift-end").value = shift.end;
     document.getElementById("shift-status").value = shift.status;
 
+    document.getElementById(
+        "shift-public-holiday"
+    ).checked = isPublicHoliday(shift);
+
     document.getElementById("shift-status").dispatchEvent(
         new Event("change")
     );
@@ -423,7 +542,12 @@ function resetShiftForm() {
     document.getElementById("shift-date").value = perthDate();
     document.getElementById("shift-start").value = "07:00";
     document.getElementById("shift-end").value = "14:00";
+    document.getElementById("meal-break").value = "30";
     document.getElementById("shift-status").value = "rostered";
+
+    document.getElementById(
+        "shift-public-holiday"
+    ).checked = false;
 
     document.getElementById("shift-status").dispatchEvent(
         new Event("change")
@@ -489,10 +613,43 @@ function formatPeriod(start, end) {
     return `${shortDate(start)} – ${shortDate(end)}`;
 }
 
+function reportableMinutes(shift, type) {
+    if (!shift) return 0;
+
+    if (!["woolworths", "centrelink", "apm"].includes(type)) {
+        throw new Error("Unsupported report type: " + type);
+    }
+
+    if (shift.status === "worked" ||
+        isPaidLeave(shift.status)) {
+        return shift.paid;
+    }
+
+    if (shift.status === "rostered" && type === "apm") {
+        return shift.paid;
+    }
+
+    return 0;
+}
+
+function reportableTotal(totals, type) {
+    if (!["woolworths", "centrelink", "apm"].includes(type)) {
+        throw new Error("Unsupported report type: " + type);
+    }
+
+    return totals.worked + totals.paidLeave +
+        (type === "apm" ? totals.rostered : 0);
+}
+
 function sumPeriod(start, end) {
     const totals = {
         worked: 0,
-        rostered: 0
+        rostered: 0,
+        paidLeave: 0,
+        publicHolidayLeave: 0,
+        annualLeave: 0,
+        personalLeave: 0,
+        publicHolidayWorked: 0
     };
 
     loadShifts().forEach(shift => {
@@ -500,14 +657,71 @@ function sumPeriod(start, end) {
 
         if (shift.status === "worked") {
             totals.worked += shift.paid;
-        }
 
-        if (shift.status === "rostered") {
+            if (isPublicHoliday(shift)) {
+                totals.publicHolidayWorked += shift.paid;
+            }
+        } else if (shift.status === "rostered") {
             totals.rostered += shift.paid;
+        } else if (isPaidLeave(shift.status)) {
+            totals.paidLeave += shift.paid;
+
+            if (shift.status === "public_holiday") {
+                totals.publicHolidayLeave += shift.paid;
+            } else if (shift.status === "annual_leave") {
+                totals.annualLeave += shift.paid;
+            } else if (shift.status === "personal_leave") {
+                totals.personalLeave += shift.paid;
+            }
         }
     });
 
     return totals;
+}
+
+function centrelinkBreakdown(totals) {
+    const rows = [
+        "Actual worked: " + formatHours(totals.worked)
+    ];
+
+    if (totals.paidLeave === 0) {
+        rows.push("Paid leave: " + formatHours(0));
+    }
+
+    if (totals.publicHolidayLeave > 0) {
+        rows.push(
+            "Public holiday paid leave: " +
+            formatHours(totals.publicHolidayLeave)
+        );
+    }
+
+    if (totals.annualLeave > 0) {
+        rows.push(
+            "Annual leave: " +
+            formatHours(totals.annualLeave)
+        );
+    }
+
+    if (totals.personalLeave > 0) {
+        rows.push(
+            "Personal leave: " +
+            formatHours(totals.personalLeave)
+        );
+    }
+
+    return rows;
+}
+
+function renderCentrelinkBreakdown(id, totals) {
+    const container = document.getElementById(id);
+
+    container.replaceChildren();
+
+    centrelinkBreakdown(totals).forEach(line => {
+        const row = document.createElement("div");
+        row.textContent = line;
+        container.appendChild(row);
+    });
 }
 
 function displayHours(id, minutes) {
@@ -525,7 +739,18 @@ function updateDashboard() {
     const woolEnd = addDays(woolStart, 6);
     const wool = sumPeriod(woolStart, woolEnd);
 
-    displayHours("woolworths-hours", wool.worked);
+    displayHours(
+        "woolworths-hours",
+        reportableTotal(wool, "woolworths")
+    );
+
+    document.getElementById("woolworths-breakdown").textContent =
+        formatHours(
+            wool.worked - wool.publicHolidayWorked
+        ) + " ordinary worked | " +
+        formatHours(wool.publicHolidayWorked) +
+        " public holiday worked | " +
+        formatHours(wool.paidLeave) + " paid leave";
 
     document.getElementById("woolworths-period").textContent =
         formatPeriod(woolStart, woolEnd);
@@ -553,12 +778,27 @@ function updateDashboard() {
     document.getElementById("centrelink-week2-label").textContent =
         "Week 2 (" + formatPeriod(clWeek2Start, clEnd) + ")";
 
-    displayHours("centrelink-week1", clWeek1.worked);
-    displayHours("centrelink-week2", clWeek2.worked);
+    displayHours(
+        "centrelink-week1",
+        reportableTotal(clWeek1, "centrelink")
+    );
+
+    renderCentrelinkBreakdown(
+        "centrelink-week1-breakdown", clWeek1
+    );
+    displayHours(
+        "centrelink-week2",
+        reportableTotal(clWeek2, "centrelink")
+    );
+
+    renderCentrelinkBreakdown(
+        "centrelink-week2-breakdown", clWeek2
+    );
 
     displayHours(
         "centrelink-total",
-        clWeek1.worked + clWeek2.worked
+        reportableTotal(clWeek1, "centrelink") +
+        reportableTotal(clWeek2, "centrelink")
     );
 
     document.getElementById("centrelink-period").textContent =
@@ -573,7 +813,7 @@ function updateDashboard() {
 
     displayHours(
         "apm-hours",
-        apm.worked + apm.rostered
+        reportableTotal(apm, "apm")
     );
 
     document.getElementById("apm-period").textContent =
@@ -581,6 +821,7 @@ function updateDashboard() {
 
     document.getElementById("apm-breakdown").textContent =
         formatHours(apm.worked) + " worked | " +
+        formatHours(apm.paidLeave) + " paid leave | " +
         formatHours(apm.rostered) + " rostered";
 }
 
@@ -688,34 +929,63 @@ function renderReports() {
                 ${reportFullDate(addDays(period.end, 1))}
             </p>
 
+            <hr>
+            <div class="centrelink-week-summary">
             ${reportHours(
                 "Week 1 (" +
                 formatPeriod(period.start, week1End) + ")",
-                week1.worked
+                reportableTotal(week1, "centrelink")
             )}
 
+            <p>Combined paid hours</p>
+            ${centrelinkBreakdown(week1)
+                .map(line => `<p>${line}</p>`)
+                .join("")}
+            </div>
+
+            <hr>
+            <div class="centrelink-week-summary">
             ${reportHours(
                 "Week 2 (" +
                 formatPeriod(week2Start, period.end) + ")",
-                week2.worked
+                reportableTotal(week2, "centrelink")
             )}
+
+            <p>Combined paid hours</p>
+            ${centrelinkBreakdown(week2)
+                .map(line => `<p>${line}</p>`)
+                .join("")}
+            </div>
 
             <hr>
 
+            <div class="centrelink-week-summary">
             ${reportHours(
-                "Fortnightly total",
-                totals.worked
+                "Fortnightly combined paid hours",
+                reportableTotal(totals, "centrelink")
             )}
+
+            ${centrelinkBreakdown(totals)
+                .map(line => `<p>${line}</p>`)
+                .join("")}
+            </div>
+
+            <p class="settings-note">
+                Combined hours include paid leave.
+                Confirm which leave hours Centrelink
+                requires you to report.
+            </p>
         `;
 
     } else if (reportType === "apm") {
         summary = `
             ${reportHours(
                 "Total reportable hours",
-                totals.worked + totals.rostered
+                reportableTotal(totals, "apm")
             )}
 
             <p>Worked: ${formatHours(totals.worked)}</p>
+            <p>Paid leave: ${formatHours(totals.paidLeave)}</p>
             <p>Rostered: ${formatHours(totals.rostered)}</p>
         `;
 
@@ -723,8 +993,27 @@ function renderReports() {
         summary = `
             ${reportHours(
                 "Total paid hours",
-                totals.worked
+                reportableTotal(totals, "woolworths")
             )}
+
+            <p>Ordinary hours worked:
+                ${formatHours(
+                    totals.worked - totals.publicHolidayWorked
+                )}
+            </p>
+
+            <p class="calendar-status status-public_holiday">
+                Public holiday hours worked:
+                ${formatHours(totals.publicHolidayWorked)}
+            </p>
+
+            <p>Paid leave: ${formatHours(totals.paidLeave)}</p>
+
+            <hr>
+
+            <p>Actual hours worked:
+                ${formatHours(totals.worked)}
+            </p>
 
             <p>Payday:
                 ${reportFullDate(addDays(period.end, 2))}
@@ -743,21 +1032,20 @@ function renderReports() {
         let status = "No shift recorded";
 
         if (shift) {
-            status = shift.status;
+            status = shiftStatusLabel(shift.status);
 
-            if (shift.status === "worked" ||
-                (shift.status === "rostered" &&
-                 reportType === "apm")) {
-
-                hours = formatHours(shift.paid);
-
-            } else {
-                hours = formatHours(0);
-            }
+            hours = formatHours(
+                reportableMinutes(shift, reportType)
+            );
 
             if (shift.status === "rostered" &&
                 reportType !== "apm") {
                 status = "Rostered — not included";
+            }
+
+            if (isPublicHoliday(shift) &&
+                shift.status !== "public_holiday") {
+                status += " | Public holiday";
             }
         }
 
@@ -898,20 +1186,50 @@ function reportSignature(period) {
         const date = addDays(period.start, i);
         const shift = shifts.find(s => s.date === date);
 
-        let paid = 0;
-
-        if (shift && (
-            shift.status === "worked" ||
-            (reportType === "apm" &&
-             shift.status === "rostered")
-        )) {
-            paid = shift.paid;
-        }
-
-        dailyHours.push(paid);
+        dailyHours.push(
+            reportableMinutes(shift, reportType)
+        );
     }
 
     return JSON.stringify(dailyHours);
+}
+
+function publicHolidaySignature(period) {
+    const shifts = loadShifts();
+    const dailyHours = [];
+
+    for (let i = 0; i < period.length; i++) {
+        const date = addDays(period.start, i);
+        const shift = shifts.find(s => s.date === date);
+
+        dailyHours.push(
+            shift &&
+            shift.status === "worked" &&
+            isPublicHoliday(shift)
+                ? shift.paid
+                : 0
+        );
+    }
+
+    return JSON.stringify(dailyHours);
+}
+
+function completionMatches(record, period) {
+    if (!record ||
+        record.signature !== reportSignature(period)) {
+        return false;
+    }
+
+    if (reportType !== "woolworths") {
+        return true;
+    }
+
+    const previousHolidaySignature =
+        record.holidaySignature ??
+        JSON.stringify(Array(period.length).fill(0));
+
+    return previousHolidaySignature ===
+        publicHolidaySignature(period);
 }
 
 function renderCompletion(period) {
@@ -920,15 +1238,12 @@ function renderCompletion(period) {
 
     const records = loadCompletions();
     const key = reportCompletionKey(period);
-    const signature = reportSignature(period);
     const record = records[key];
 
-    const completed = Boolean(
-        record && record.signature === signature
-    );
+    const completed = completionMatches(record, period);
 
     const needsReview = Boolean(
-        record && record.signature !== signature
+        record && !completed
     );
 
     const label = reportType === "woolworths"
@@ -939,7 +1254,9 @@ function renderCompletion(period) {
     let statusClass;
 
     if (needsReview) {
-        message = "Hours have changed since completion. Review required.";
+        message = reportType === "woolworths"
+            ? "Hours or public holiday classification have changed since completion. Review required."
+            : "Hours have changed since completion. Review required.";
         statusClass = "completion-warning";
 
     } else if (completed) {
@@ -994,6 +1311,11 @@ function renderCompletion(period) {
                     completedDate: perthDate(),
                     signature: reportSignature(period)
                 };
+
+                if (reportType === "woolworths") {
+                    updated[key].holidaySignature =
+                        publicHolidaySignature(period);
+                }
 
             } else {
                 delete updated[key];
@@ -1067,8 +1389,7 @@ function validBackupShift(shift) {
         !validBackupDate(shift.date) ||
         !validBackupTime(shift.start) ||
         !validBackupTime(shift.end) ||
-        !["worked", "rostered", "absent"]
-            .includes(shift.status) ||
+        !isValidShiftStatus(shift.status) ||
         ![0, 30].includes(shift.meal) ||
         !Number.isInteger(shift.paid) ||
         shift.paid < 0) {
@@ -1089,6 +1410,12 @@ function validBackupShift(shift) {
 
     if (shift.status === "absent" &&
         shift.meal !== 0) return false;
+
+    if (Object.prototype.hasOwnProperty.call(
+        shift, "publicHoliday"
+    ) && typeof shift.publicHoliday !== "boolean") {
+        return false;
+    }
 
     const roster = shift.roster;
 
@@ -1121,6 +1448,29 @@ function validBackupCompletion(key, record) {
         const hours = JSON.parse(record.signature);
         const length = match[1] === "centrelink"
             ? 14 : 7;
+
+        if (Object.prototype.hasOwnProperty.call(
+            record, "holidaySignature"
+        )) {
+            if (match[1] !== "woolworths" ||
+                typeof record.holidaySignature !== "string") {
+                return false;
+            }
+
+            const holidayHours =
+                JSON.parse(record.holidaySignature);
+
+            if (!Array.isArray(holidayHours) ||
+                holidayHours.length !== length ||
+                !holidayHours.every((n, i) =>
+                    Number.isInteger(n) &&
+                    n >= 0 &&
+                    n < 1440 &&
+                    n <= hours[i]
+                )) {
+                return false;
+            }
+        }
 
         return Array.isArray(hours) &&
             hours.length === length &&
@@ -1304,6 +1654,13 @@ function renderSettings() {
                 Backups include all shifts, original
                 rosters and report completion records.
             </p>
+
+            <p class="settings-note">
+                Backups containing paid leave or public
+                holiday information require Timesheet Pie
+                v1.2.0 or later for full compatibility.
+                Earlier backups remain supported.
+            </p>
         </article>
 
         <article class="report-card">
@@ -1346,7 +1703,7 @@ function renderSettings() {
         </article>
 
         <p class="app-version">
-            🥧 Timesheet Pie · Version 1.1.0 RC1 (Preview)
+            🥧 Timesheet Pie · Version 1.2.0-rc1 (Preview)
         </p>
     `;
 
@@ -1507,7 +1864,7 @@ function dashboardReportStatus(type, period) {
 
         if (!record) return "pending";
 
-        return record.signature === reportSignature(period)
+        return completionMatches(record, period)
             ? "completed"
             : "review";
 
@@ -1744,7 +2101,9 @@ function renderOutstandingReports() {
 if ("serviceWorker" in navigator) {
     window.addEventListener("load", () => {
         navigator.serviceWorker
-            .register("./sw.js")
+            .register("./sw.js", {
+                updateViaCache: "none"
+            })
             .then(registration => {
                 console.log(
                     "Timesheet Pie service worker registered:",
@@ -1835,13 +2194,17 @@ function renderCalendar() {
         const shift = shifts.get(date);
 
         const status = shift &&
-            ["worked", "rostered", "absent"].includes(shift.status)
+            isValidShiftStatus(shift.status)
             ? shift.status
             : "";
 
         const markerClass = status
             ? "marker-" + status
             : "";
+
+        const extraHolidayMarker =
+            isPublicHoliday(shift) &&
+            status !== "public_holiday";
 
         if (date.slice(0, 7) !== calendarMonth) {
             classes.push("outside-month");
@@ -1858,10 +2221,15 @@ function renderCalendar() {
         cells += `
             <button class="${classes.join(" ")}"
                     data-calendar-date="${date}"
-                    aria-label="${reportFullDate(date)}${status ? ", " + status : ""}"
+                    aria-label="${reportFullDate(date)}${status ? ", " + shiftStatusLabel(status) : ""}${extraHolidayMarker ? ", Public holiday" : ""}"
                     aria-pressed="${date === calendarSelectedDate}">
                 <span>${day}</span>
-                <span class="calendar-marker ${markerClass}"></span>
+                <span class="calendar-markers" aria-hidden="true">
+                    <span class="calendar-marker ${markerClass}"></span>
+                    ${extraHolidayMarker
+                        ? '<span class="calendar-marker marker-public_holiday"></span>'
+                        : ""}
+                </span>
             </button>
         `;
     }
@@ -1896,17 +2264,18 @@ function renderCalendar() {
             </div>
 
             <div class="calendar-legend">
-                <span>
-                    <i class="calendar-marker marker-worked"></i>
-                    Worked
-                </span>
+                ${Object.entries(SHIFT_STATUSES)
+                    .map(([status, definition]) => `
+                        <span>
+                            <i class="calendar-marker marker-${status}"></i>
+                            ${definition.label}
+                        </span>
+                    `).join("")}
+
                 <span>
                     <i class="calendar-marker marker-rostered"></i>
-                    Rostered
-                </span>
-                <span>
-                    <i class="calendar-marker marker-absent"></i>
-                    Absent
+                    <i class="calendar-marker marker-public_holiday"></i>
+                    Additional purple marker = public holiday
                 </span>
             </div>
 
@@ -1942,13 +2311,7 @@ function renderCalendar() {
 // Calendar shift details
 
 function calendarStatusLabel(status) {
-    const labels = {
-        worked: "Worked",
-        rostered: "Rostered",
-        absent: "Absent"
-    };
-
-    return labels[status] || "No shift recorded";
+    return shiftStatusLabel(status);
 }
 
 function renderCalendarDetails(shifts) {
@@ -1970,6 +2333,11 @@ function renderCalendarDetails(shifts) {
                     </span>
                 </div>
 
+                ${isPublicHoliday(shift) &&
+                  shift.status !== "public_holiday"
+                    ? '<p class="calendar-status status-public_holiday">Public holiday</p>'
+                    : ""}
+
                 <p>${shift.meal
                     ? shift.meal + " minute unpaid meal break"
                     : "No unpaid meal break"}</p>
@@ -1978,7 +2346,15 @@ function renderCalendarDetails(shifts) {
                     ${formatHours(shift.paid)}
                 </div>
 
-                <p>Paid hours</p>
+                <p>${isPaidLeave(shift.status)
+                    ? "Paid leave hours"
+                    : shift.status === "rostered"
+                        ? "Projected paid hours"
+                        : "Paid hours"}</p>
+
+                ${isPaidLeave(shift.status)
+                    ? "<p>0h 00m actually worked</p>"
+                    : ""}
 
                 <div class="calendar-detail-actions">
                     ${shift.status === "rostered" && date <= perthDate()
@@ -2019,6 +2395,7 @@ function renderCalendarWeek(shifts) {
     let rows = "";
     let worked = 0;
     let rostered = 0;
+    let paidLeave = 0;
 
     for (let i = 0; i < 7; i++) {
         const date = addDays(start, i);
@@ -2036,6 +2413,10 @@ function renderCalendarWeek(shifts) {
 
         if (shift?.status === "rostered") {
             rostered += Number(shift.paid);
+        }
+
+        if (shift && isPaidLeave(shift.status)) {
+            paidLeave += Number(shift.paid);
         }
 
         rows += `
@@ -2060,6 +2441,11 @@ function renderCalendarWeek(shifts) {
                         <small class="calendar-status status-${shift.status}">
                             ${calendarStatusLabel(shift.status)}
                         </small>
+
+                        ${isPublicHoliday(shift) &&
+                          shift.status !== "public_holiday"
+                            ? '<small class="calendar-status status-public_holiday">Public holiday</small>'
+                            : ""}
                     ` : `
                         <small>No shift recorded</small>
                     `}
@@ -2099,8 +2485,15 @@ function renderCalendarWeek(shifts) {
                 </div>
 
                 <div>
+                    <small>Paid leave</small>
+                    <strong class="calendar-status status-public_holiday">
+                        ${formatHours(paidLeave)}
+                    </strong>
+                </div>
+
+                <div>
                     <small>Total</small>
-                    <strong>${formatHours(worked + rostered)}</strong>
+                    <strong>${formatHours(worked + rostered + paidLeave)}</strong>
                 </div>
             </div>
         </article>

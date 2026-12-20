@@ -699,7 +699,7 @@ input[type="time"] {
 
 .calendar-week-summary {
     display: grid;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
+    grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 8px;
     margin-top: 16px;
     padding-top: 16px;
@@ -748,4 +748,164 @@ input[type="time"] {
 .calendar-detail-actions button {
     width: 100%;
     min-height: 48px;
+}
+
+/* Stacked navigation icons and labels */
+.bottom-nav button {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 4px;
+    min-width: 0;
+    min-height: 48px;
+    padding: 4px 0;
+    white-space: nowrap;
+    font-size: 12px;
+}
+
+.nav-icon {
+    font-size: 22px;
+    line-height: 1.2;
+}
+
+.nav-label {
+    line-height: 1.2;
+}
+
+
+/* ========================================
+   Operation Holiday Pie - Paid leave
+   ======================================== */
+
+.calendar-marker.marker-public_holiday {
+    background: #9333ea;
+}
+
+.calendar-marker.marker-annual_leave {
+    background: #0d9488;
+}
+
+.calendar-marker.marker-personal_leave {
+    background: #ea580c;
+}
+
+.calendar-status.status-public_holiday {
+    color: #7e22ce;
+}
+
+.calendar-status.status-annual_leave {
+    color: #0f766e;
+}
+
+.calendar-status.status-personal_leave {
+    color: #c2410c;
+}
+
+.calendar-week-summary {
+    row-gap: 16px;
+}
+
+@media (prefers-color-scheme: dark) {
+    .calendar-marker.marker-public_holiday {
+        background: #c084fc;
+    }
+
+    .calendar-marker.marker-annual_leave {
+        background: #2dd4bf;
+    }
+
+    .calendar-marker.marker-personal_leave {
+        background: #fb923c;
+    }
+
+    .calendar-status.status-public_holiday {
+        color: #c084fc;
+    }
+
+    .calendar-status.status-annual_leave {
+        color: #2dd4bf;
+    }
+
+    .calendar-status.status-personal_leave {
+        color: #fb923c;
+    }
+}
+
+
+/* Public holiday form controls */
+
+.public-holiday-option {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    min-height: 48px;
+    margin-top: 12px;
+    padding: 10px 12px;
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    cursor: pointer;
+}
+
+.public-holiday-option input[type="checkbox"] {
+    -webkit-appearance: auto;
+    appearance: auto;
+    accent-color: #9333ea;
+    width: 22px;
+    height: 22px;
+    min-width: 22px;
+    min-height: 22px;
+    max-width: 22px;
+    flex: 0 0 22px;
+    padding: 0;
+    margin: 0;
+}
+
+.public-holiday-option span {
+    color: var(--text);
+}
+
+#public-holiday-note {
+    color: #7e22ce;
+    font-size: 13px;
+    margin: 6px 0 12px;
+}
+
+#public-holiday-note:empty {
+    display: none;
+}
+
+@media (prefers-color-scheme: dark) {
+    .public-holiday-option input[type="checkbox"] {
+        accent-color: #c084fc;
+    }
+
+    #public-holiday-note {
+        color: #c084fc;
+    }
+}
+
+
+/* Dual public holiday calendar markers */
+
+.calendar-markers {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 3px;
+    height: 5px;
+}
+
+.calendar-markers > .calendar-marker:not(:only-child) {
+    width: 9px;
+}
+
+
+/* Centrelink reporting hierarchy */
+
+.report-card .centrelink-week-heading,
+.report-card .centrelink-week-summary > p:first-child {
+    color: var(--text);
+    font-weight: 700;
+    font-size: 16px;
 }
